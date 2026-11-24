@@ -34,7 +34,12 @@ export default function LogListScreen() {
       <Stack.Screen
         options={{
           headerLeft: () => <HeaderButton title="Settings" onPress={() => router.push('/settings')} />,
-          headerRight: () => <HeaderButton title="New" onPress={newLog} />,
+          headerRight: () => (
+            <View style={styles.headerButtons}>
+              <HeaderButton title="Map" onPress={() => router.push('/map')} />
+              <HeaderButton title="New" onPress={newLog} />
+            </View>
+          ),
         }}
       />
       <FlatList
@@ -134,6 +139,7 @@ function LogRow({ log, units, onPress }: { log: LogRecord; units: UnitSystem; on
 
 const styles = StyleSheet.create({
   list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
+  headerButtons: { flexDirection: 'row', gap: spacing.lg },
   row: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,

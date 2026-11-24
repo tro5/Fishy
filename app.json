@@ -39,7 +39,8 @@
         {
           "locationWhenInUsePermission": "Fishy uses your location to tag each log and look up the weather, tides and ocean conditions for that spot."
         }
-      ]
+      ],
+      "expo-maps"
     ],
     "experiments": {
       "typedRoutes": true,

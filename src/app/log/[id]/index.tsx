@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ConditionsView } from '@/components/ConditionsView';
 import { formatCustomValue } from '@/components/CustomFieldInput';
-import { Body, HeaderButton, InfoRow, Screen, Section } from '@/components/ui';
+import { Body, Button, HeaderButton, InfoRow, Screen, Section } from '@/components/ui';
 import { useSettings } from '@/context/settings';
 import { listCustomFields } from '@/db/customFields';
 import { getCustomValues, getLog } from '@/db/logs';
@@ -117,6 +117,18 @@ export default function LogDetailScreen() {
 
         <Section title="Location">
           <InfoRow label="Coordinates" value={formatCoords(log.latitude, log.longitude)} />
+          {log.latitude != null && log.longitude != null && (
+            <Button
+              variant="secondary"
+              title="Show on map"
+              onPress={() =>
+                router.push({
+                  pathname: '/map',
+                  params: { lat: String(log.latitude), lng: String(log.longitude) },
+                })
+              }
+            />
+          )}
         </Section>
       </Screen>
     </>
