@@ -1,0 +1,31 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { SQLiteProvider } from 'expo-sqlite';
+import { StatusBar } from 'expo-status-bar';
+import { useColorScheme } from 'react-native';
+
+import { SettingsProvider } from '@/context/settings';
+import { migrateDbIfNeeded } from '@/db/migrations';
+
+export const unstable_settings = { anchor: 'index' };
+
+export default function RootLayout() {
+  const scheme = useColorScheme();
+  return (
+    <SQLiteProvider databaseName="fishy.db" onInit={migrateDbIfNeeded}>
+      <SettingsProvider>
+        <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <StatusBar style="auto" />
+          <Stack>
+            <Stack.Screen name="index" options={{ title: 'Fishing Log' }} />
+            <Stack.Screen name="log/new" options={{ title: 'New Log' }} />
+            <Stack.Screen name="log/[id]/index" options={{ title: 'Log' }} />
+            <Stack.Screen name="log/[id]/edit" options={{ title: 'Edit Log' }} />
+            <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
+            <Stack.Screen name="settings/gear" options={{ title: 'Gear Lists' }} />
+            <Stack.Screen name="settings/fields" options={{ title: 'Custom Fields' }} />
+          </Stack>
+        </ThemeProvider>
+      </SettingsProvider>
+    </SQLiteProvider>
+  );
+}
