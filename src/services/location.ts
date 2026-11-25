@@ -1,9 +1,9 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
-export type CurrentPlace = { lat: number; lng: number; name: string | null };
+export type Position = { lat: number; lng: number };
 
-export async function getCurrentPlace(): Promise<CurrentPlace> {
+export async function getCurrentPosition(): Promise<Position> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') {
     throw new Error('Location permission was denied. You can enter coordinates by hand.');
@@ -13,8 +13,7 @@ export async function getCurrentPlace(): Promise<CurrentPlace> {
     (await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 })) ??
     (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
 
-  const { latitude: lat, longitude: lng } = position.coords;
-  return { lat, lng, name: await placeName(lat, lng) };
+  return { lat: position.coords.latitude, lng: position.coords.longitude };
 }
 
 /** Best-effort reverse geocode. Not available on web. */

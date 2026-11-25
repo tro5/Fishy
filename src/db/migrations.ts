@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 const DEFAULT_GEAR: Record<string, string[]> = {
   style: [
@@ -141,6 +141,11 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
         await db.runAsync('INSERT OR IGNORE INTO gear (kind, name) VALUES (?, ?)', kind, name);
       }
     }
+  }
+
+  if (version < 2) {
+    // Free-text directions within a spot, e.g. "east of the rock".
+    await db.execAsync('ALTER TABLE logs ADD COLUMN location_description TEXT;');
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

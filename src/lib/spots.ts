@@ -10,6 +10,8 @@ export type Spot = {
   lat: number;
   lng: number;
   name: string | null;
+  /** Newest non-empty description, e.g. "east of the rock". */
+  description: string | null;
   /** Newest first. */
   logs: LogRecord[];
   totalCatch: number;
@@ -17,7 +19,7 @@ export type Spot = {
 
 /**
  * Groups logs into spots. The newest log in a group anchors its position and
- * the newest non-empty spot name labels it.
+ * the newest non-empty name and description label it.
  */
 export function groupIntoSpots(logs: LogRecord[]): Spot[] {
   const sorted = [...logs].sort((a, b) => b.fished_at.localeCompare(a.fished_at));
@@ -30,6 +32,7 @@ export function groupIntoSpots(logs: LogRecord[]): Spot[] {
     if (spot) {
       spot.logs.push(log);
       spot.name ??= log.location_name;
+      spot.description ??= log.location_description;
       spot.totalCatch += log.catch_count ?? 0;
     } else {
       spots.push({
@@ -37,6 +40,7 @@ export function groupIntoSpots(logs: LogRecord[]): Spot[] {
         lat,
         lng,
         name: log.location_name,
+        description: log.location_description,
         logs: [log],
         totalCatch: log.catch_count ?? 0,
       });

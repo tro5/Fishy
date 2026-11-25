@@ -11,7 +11,10 @@ export interface LogRecord {
   fished_at: string;
   latitude: number | null;
   longitude: number | null;
+  /** Required for new and edited logs; older logs may still be unnamed. */
   location_name: string | null;
+  /** Where exactly within the spot, e.g. "east of the rock". */
+  location_description: string | null;
   water_type: WaterType | null;
   water_depth_m: number | null;
   water_temp_c: number | null;
@@ -78,7 +81,8 @@ export type TideType = 'H' | 'L';
 export type LogDraft = Omit<LogRecord, 'id' | 'created_at' | 'updated_at'>;
 
 export const LOG_DRAFT_FIELDS = [
-  'fished_at', 'latitude', 'longitude', 'location_name', 'water_type', 'water_depth_m',
+  'fished_at', 'latitude', 'longitude', 'location_name', 'location_description', 'water_type',
+  'water_depth_m',
   'water_temp_c', 'species', 'catch_count', 'fishing_style', 'bait', 'lure', 'rig', 'notes',
   'air_temp_c', 'feels_like_c', 'humidity_pct', 'pressure_hpa', 'pressure_trend',
   'wind_speed_kmh', 'wind_dir_deg', 'wind_gust_kmh', 'cloud_cover_pct', 'precip_mm',

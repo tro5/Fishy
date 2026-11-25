@@ -3,6 +3,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { FiltersProvider } from '@/context/filters';
 import { SettingsProvider } from '@/context/settings';
 import { migrateDbIfNeeded } from '@/db/migrations';
 
@@ -13,20 +14,23 @@ export default function RootLayout() {
   return (
     <SQLiteProvider databaseName="fishy.db" onInit={migrateDbIfNeeded}>
       <SettingsProvider>
-        <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <StatusBar style="auto" />
-          <Stack>
-            <Stack.Screen name="index" options={{ title: 'Fishing Log' }} />
-            <Stack.Screen name="map" options={{ title: 'Spots' }} />
-            <Stack.Screen name="pick-location" options={{ title: 'Pick Location' }} />
-            <Stack.Screen name="log/new" options={{ title: 'New Log' }} />
-            <Stack.Screen name="log/[id]/index" options={{ title: 'Log' }} />
-            <Stack.Screen name="log/[id]/edit" options={{ title: 'Edit Log' }} />
-            <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
-            <Stack.Screen name="settings/gear" options={{ title: 'Gear Lists' }} />
-            <Stack.Screen name="settings/fields" options={{ title: 'Custom Fields' }} />
-          </Stack>
-        </ThemeProvider>
+        <FiltersProvider>
+          <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+            <StatusBar style="auto" />
+            <Stack>
+              <Stack.Screen name="index" options={{ title: 'Fishing Log' }} />
+              <Stack.Screen name="filters" options={{ title: 'Filters', presentation: 'modal' }} />
+              <Stack.Screen name="map" options={{ title: 'Spots' }} />
+              <Stack.Screen name="pick-location" options={{ title: 'Pick Location' }} />
+              <Stack.Screen name="log/new" options={{ title: 'New Log' }} />
+              <Stack.Screen name="log/[id]/index" options={{ title: 'Log' }} />
+              <Stack.Screen name="log/[id]/edit" options={{ title: 'Edit Log' }} />
+              <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
+              <Stack.Screen name="settings/gear" options={{ title: 'Gear Lists' }} />
+              <Stack.Screen name="settings/fields" options={{ title: 'Custom Fields' }} />
+            </Stack>
+          </ThemeProvider>
+        </FiltersProvider>
       </SettingsProvider>
     </SQLiteProvider>
   );

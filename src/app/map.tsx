@@ -78,6 +78,11 @@ export default function SpotsMapScreen() {
                 {selected.logs.length} {selected.logs.length === 1 ? 'trip' : 'trips'}
                 {selected.totalCatch > 0 ? ` · ${selected.totalCatch} fish` : ''}
               </Text>
+              {selected.description ? (
+                <Text style={{ color: c.text, fontSize: 14 }} numberOfLines={2}>
+                  {selected.description}
+                </Text>
+              ) : null}
             </View>
             <Pressable onPress={() => setSelectedId(null)} hitSlop={12} accessibilityLabel="Close">
               <Text style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>Close</Text>

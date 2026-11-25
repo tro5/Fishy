@@ -11,13 +11,19 @@ import { listLogs } from '@/db/logs';
 import { formatCoords } from '@/lib/format';
 import { setPickedLocation } from '@/lib/pickedLocation';
 import { cameraForSpots, groupIntoSpots, type Camera, type Spot } from '@/lib/spots';
-import { placeName } from '@/services/location';
+import { defaultSpotName } from '@/services/spotNames';
 import { radius, spacing, useColors } from '@/theme';
 
 const FOCUS_ZOOM = 14;
 const CURRENT_POSITION_ZOOM = 12;
 
-type Selection = { lat: number; lng: number; name: string | null; isSpot: boolean };
+type Selection = {
+  lat: number;
+  lng: number;
+  name: string | null;
+  description: string | null;
+  isSpot: boolean;
+};
 
 function parseCoord(value: string | undefined): number | null {
   if (!value) return null;
@@ -45,7 +51,7 @@ export default function PickLocationScreen() {
       const lat = parseCoord(params.lat);
       const lng = parseCoord(params.lng);
       if (lat != null && lng != null) {
-        setSelection({ lat, lng, name: params.name || null, isSpot: false });
+        setSelection({ lat, lng, name: params.name || null, description: null, isSpot: false });
         setCamera({ coordinates: { latitude: lat, longitude: lng }, zoom: FOCUS_ZOOM });
         return;
       }
@@ -72,22 +78,23 @@ export default function PickLocationScreen() {
   const handlePick = async (lat: number, lng: number, spot: Spot | null) => {
     const pick = ++pickCount.current;
     if (spot) {
-      setSelection({ lat, lng, name: spot.name, isSpot: true });
+      setSelection({ lat, lng, name: spot.name, description: spot.description, isSpot: true });
       setNaming(false);
       return;
     }
-    setSelection({ lat, lng, name: null, isSpot: false });
+    setSelection({ lat, lng, name: null, description: null, isSpot: false });
     setNaming(true);
-    const name = await placeName(lat, lng);
+    const name = await defaultSpotName(db, lat, lng);
     // Ignore the result if the user has tapped somewhere else since.
     if (pick !== pickCount.current) return;
-    setSelection({ lat, lng, name, isSpot: false });
+    setSelection({ lat, lng, name, description: null, isSpot: false });
     setNaming(false);
   };
 
   const confirm = () => {
     if (!selection) return;
-    setPickedLocation({ lat: selection.lat, lng: selection.lng, name: selection.name });
+    const { lat, lng, name, description } = selection;
+    setPickedLocation({ lat, lng, name, description });
     router.back();
   };
 
@@ -110,12 +117,17 @@ export default function PickLocationScreen() {
         {selection ? (
           <>
             <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
-              {selection.name ?? (naming ? 'Looking up place…' : 'Dropped pin')}
+              {selection.name ?? (naming ? 'Looking up place…' : 'Unnamed pin — name it in the log')}
             </Text>
             <Text style={{ color: c.textSecondary, fontSize: 14 }}>
               {selection.isSpot ? 'One of your spots · ' : ''}
               {formatCoords(selection.lat, selection.lng)}
             </Text>
+            {selection.description ? (
+              <Text style={{ color: c.text, fontSize: 14 }} numberOfLines={2}>
+                {selection.description}
+              </Text>
+            ) : null}
             <Button title="Use this location" onPress={confirm} />
           </>
         ) : (

@@ -16,7 +16,8 @@ import {
 import { formatCoords, formatDateTime } from '@/lib/format';
 import { takePickedLocation } from '@/lib/pickedLocation';
 import { fetchConditions } from '@/services/conditions';
-import { getCurrentPlace } from '@/services/location';
+import { getCurrentPosition } from '@/services/location';
+import { defaultSpotName } from '@/services/spotNames';
 import { useColors } from '@/theme';
 
 import { ConditionsView } from './ConditionsView';
@@ -134,6 +135,7 @@ export function LogForm({
           latitude: picked.lat,
           longitude: picked.lng,
           location_name: picked.name ?? draftRef.current.location_name,
+          location_description: picked.description ?? draftRef.current.location_description,
         };
         setDraft(next);
         void runFetch(next);
@@ -162,14 +164,17 @@ export function LogForm({
   const locateNow = async (thenFetch: boolean) => {
     const version = locationVersion.current;
     try {
-      const place = await getCurrentPlace();
+      const { lat, lng } = await getCurrentPosition();
       if (version !== locationVersion.current) return; // User picked a location meanwhile.
+      const name = draftRef.current.location_name || (await defaultSpotName(db, lat, lng));
+      if (version !== locationVersion.current) return;
       const base = draftRef.current;
       const next: LogDraft = {
         ...base,
-        latitude: place.lat,
-        longitude: place.lng,
-        location_name: base.location_name || place.name,
+        latitude: lat,
+        longitude: lng,
+        // The user may have typed a name while we were geocoding.
+        location_name: base.location_name || name,
       };
       setDraft(next);
       if (thenFetch) await runFetch(next);
@@ -189,7 +194,28 @@ export function LogForm({
   const save = async () => {
     setSaving(true);
     try {
-      await onSubmit(draft, custom);
+      let name = draft.location_name?.trim() || null;
+      // Every spot needs a name: default to an existing nearby spot or the map's name.
+      if (!name && draft.latitude != null && draft.longitude != null) {
+        name = await defaultSpotName(db, draft.latitude, draft.longitude);
+      }
+      if (!name) {
+        Alert.alert(
+          'Name this spot',
+          draft.latitude != null && draft.longitude != null
+            ? "Couldn't get a place name from the map. Type a name for this spot."
+            : 'Type a spot name, or pick a location so one can be filled in from the map.',
+        );
+        setSaving(false);
+        return;
+      }
+      const finalDraft: LogDraft = {
+        ...draft,
+        location_name: name,
+        location_description: draft.location_description?.trim() || null,
+      };
+      setDraft(finalDraft);
+      await onSubmit(finalDraft, custom);
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -216,10 +242,18 @@ export function LogForm({
             onChange={(d) => set({ fished_at: d.toISOString() })}
           />
           <TextField
-            label="Spot name"
+            label="Spot name (required)"
             value={draft.location_name ?? ''}
             onChangeText={(t) => set({ location_name: t || null })}
-            placeholder="e.g. North jetty, Lake Travis cove"
+            placeholder="Leave blank to use the map's name"
+          />
+          <TextField
+            label="Spot description"
+            value={draft.location_description ?? ''}
+            onChangeText={(t) => set({ location_description: t || null })}
+            placeholder="e.g. East of the big rock, 30 yd off the point"
+            multiline
+            style={{ minHeight: 64 }}
           />
           <View style={styles.row}>
             <NumberField

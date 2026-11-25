@@ -85,6 +85,11 @@ export default function LogDetailScreen() {
           <Text style={[styles.heroSub, { color: c.textSecondary }]} selectable>
             {log.location_name ?? formatCoords(log.latitude, log.longitude)}
           </Text>
+          {log.location_description ? (
+            <Text style={[styles.heroSub, { color: c.text }]} selectable>
+              {log.location_description}
+            </Text>
+          ) : null}
         </View>
 
         <Section title="Water">

@@ -1,17 +1,23 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, HeaderButton } from '@/components/ui';
+import { Button, Chip, HeaderButton, TextField } from '@/components/ui';
+import { useFilters } from '@/context/filters';
 import { useSettings } from '@/context/settings';
-import { listLogs } from '@/db/logs';
+import { listCustomSearchText, listLogs } from '@/db/logs';
 import type { LogRecord } from '@/db/types';
-import { moonEmoji, timeOfDay } from '@/lib/astro';
+import { moonEmoji } from '@/lib/astro';
 import { compass, formatDate, formatTime } from '@/lib/format';
+import { activeFilters, applyFilters, EMPTY_FILTERS, isFiltering, logTimeOfDay } from '@/lib/logFilter';
 import { formatQuantity, type UnitSystem } from '@/lib/units';
+import { nameUnnamedLogs } from '@/services/spotNames';
 import { radius, spacing, useColors } from '@/theme';
+
+/** Names logs saved before spot names were required; once per app launch. */
+let backfillStarted = false;
 
 export default function LogListScreen() {
   const db = useSQLiteContext();
@@ -19,15 +25,32 @@ export default function LogListScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { units } = useSettings();
+  const { filters, setFilters } = useFilters();
   const [logs, setLogs] = useState<LogRecord[] | null>(null);
+  const [customText, setCustomText] = useState<Record<number, string>>({});
+
+  const load = useCallback(async () => {
+    setLogs(await listLogs(db));
+    setCustomText(await listCustomSearchText(db));
+  }, [db]);
 
   useFocusEffect(
     useCallback(() => {
-      void listLogs(db).then(setLogs);
-    }, [db]),
+      void load();
+      if (!backfillStarted) {
+        backfillStarted = true;
+        void nameUnnamedLogs(db).then((named) => {
+          if (named > 0) void load();
+        });
+      }
+    }, [db, load]),
   );
 
   const newLog = () => router.push('/log/new');
+  const visible = logs ? applyFilters(logs, filters, customText) : [];
+  const chips = activeFilters(filters);
+  const filtering = isFiltering(filters);
+  const hasLogs = logs != null && logs.length > 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -42,10 +65,57 @@ export default function LogListScreen() {
           ),
         }}
       />
+
+      {hasLogs && (
+        <View style={[styles.toolbar, { borderBottomColor: c.border }]}>
+          <View style={styles.searchRow}>
+            <TextField
+              value={filters.query}
+              onChangeText={(query) => setFilters((f) => ({ ...f, query }))}
+              placeholder="Search species, spots, notes…"
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="Search logs"
+            />
+            <View style={styles.filterButton}>
+              <Button
+                title={chips.length > 0 ? `Filters · ${chips.length}` : 'Filters'}
+                variant={chips.length > 0 ? 'primary' : 'secondary'}
+                onPress={() => router.push('/filters')}
+              />
+            </View>
+          </View>
+          {filtering && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.chipRow}>
+              <Text style={[styles.resultCount, { color: c.textSecondary }]}>
+                {visible.length} of {logs.length}
+              </Text>
+              {chips.map((chip) => (
+                <Chip
+                  key={chip.id}
+                  label={`${chip.label}  ✕`}
+                  selected
+                  onPress={() => setFilters(chip.clear)}
+                />
+              ))}
+              <HeaderButton title="Clear all" onPress={() => setFilters(EMPTY_FILTERS)} />
+            </ScrollView>
+          )}
+        </View>
+      )}
+
       <FlatList
-        data={logs ?? []}
+        data={visible}
         keyExtractor={(l) => String(l.id)}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 96 }]}
         renderItem={({ item }) => (
           <LogRow
@@ -55,7 +125,19 @@ export default function LogListScreen() {
           />
         )}
         ListEmptyComponent={
-          logs ? (
+          !logs ? undefined : hasLogs ? (
+            <View style={styles.empty}>
+              <Text style={[styles.emptyTitle, { color: c.text }]}>No matching logs</Text>
+              <Text style={[styles.emptyBody, { color: c.textSecondary }]}>
+                Try a different search or remove some filters.
+              </Text>
+              <Button
+                variant="secondary"
+                title="Clear search & filters"
+                onPress={() => setFilters(EMPTY_FILTERS)}
+              />
+            </View>
+          ) : (
             <View style={styles.empty}>
               <Text style={[styles.emptyTitle, { color: c.text }]}>No logs yet</Text>
               <Text style={[styles.emptyBody, { color: c.textSecondary }]}>
@@ -64,10 +146,10 @@ export default function LogListScreen() {
               </Text>
               <Button title="Log a trip" onPress={newLog} />
             </View>
-          ) : undefined
+          )
         }
       />
-      {logs && logs.length > 0 && (
+      {hasLogs && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New log"
@@ -88,11 +170,7 @@ function LogRow({ log, units, onPress }: { log: LogRecord; units: UnitSystem; on
   const title = log.species
     ? `${log.catch_count != null ? `${log.catch_count} × ` : ''}${log.species}`
     : 'Fishing trip';
-  const when = timeOfDay(
-    new Date(log.fished_at),
-    log.sunrise_at ? new Date(log.sunrise_at) : null,
-    log.sunset_at ? new Date(log.sunset_at) : null,
-  );
+  const when = logTimeOfDay(log);
 
   const facts = [
     log.air_temp_c != null ? formatQuantity('temp', log.air_temp_c, units) : null,
@@ -138,6 +216,17 @@ function LogRow({ log, units, onPress }: { log: LogRecord; units: UnitSystem; on
 }
 
 const styles = StyleSheet.create({
+  toolbar: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  filterButton: { flexShrink: 0 },
+  chipRow: { alignItems: 'center', gap: spacing.sm, paddingRight: spacing.lg },
+  resultCount: { fontSize: 13, fontWeight: '600' },
   list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   headerButtons: { flexDirection: 'row', gap: spacing.lg },
   row: {

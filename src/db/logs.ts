@@ -90,3 +90,14 @@ export function draftFromRecord(record: LogRecord): LogDraft {
   const { id: _id, created_at: _c, updated_at: _u, ...draft } = record;
   return draft;
 }
+
+/** Custom field values per log joined into one string, for free-text search. */
+export async function listCustomSearchText(db: SQLiteDatabase): Promise<Record<number, string>> {
+  const rows = await db.getAllAsync<{ log_id: number; text: string | null }>(
+    `SELECT v.log_id, group_concat(d.name || ' ' || v.value, char(10)) AS text
+     FROM custom_field_values v JOIN custom_field_defs d ON d.id = v.field_id
+     WHERE v.value IS NOT NULL
+     GROUP BY v.log_id`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.log_id, r.text ?? '']));
+}
