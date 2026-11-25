@@ -1,16 +1,30 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SpotsMap } from '@/components/SpotsMap';
-import { listLogs } from '@/db/logs';
+import { HeaderButton } from '@/components/ui';
+import { useFilters } from '@/context/filters';
+import { listCustomSearchText, listLogs } from '@/db/logs';
+import type { LogRecord } from '@/db/types';
 import { formatDate, formatTime } from '@/lib/format';
-import { cameraForSpots, groupIntoSpots, nearestSpot, type Camera, type Spot } from '@/lib/spots';
+import { distanceKm } from '@/lib/geo';
+import { activeFilters, EMPTY_FILTERS, isFiltering, matchesFilters } from '@/lib/logFilter';
+import {
+  cameraForSpots,
+  groupIntoSpots,
+  nearestSpot,
+  SPOT_RADIUS_KM,
+  type Camera,
+  type Spot,
+} from '@/lib/spots';
 import { radius, spacing, useColors } from '@/theme';
 
 const FOCUS_ZOOM = 14;
+/** ~200 m: re-finds the selected spot after filters regroup the logs. */
+const SELECT_TOLERANCE_DEG = 0.002;
 
 export default function SpotsMapScreen() {
   const db = useSQLiteContext();
@@ -18,50 +32,110 @@ export default function SpotsMapScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ lat?: string; lng?: string }>();
-  const [spots, setSpots] = useState<Spot[] | null>(null);
+  const { filters, setFilters } = useFilters();
+  const [data, setData] = useState<{ logs: LogRecord[]; customText: Record<number, string> } | null>(
+    null,
+  );
   const [initialCamera, setInitialCamera] = useState<Camera | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Selected by position, not id: a spot's id changes when filters hide its newest log.
+  const [selectedPoint, setSelectedPoint] = useState<{ lat: number; lng: number } | null>(null);
   const cameraChosen = useRef(false);
+
+  const focusLat = Number(params.lat);
+  const focusLng = Number(params.lng);
+  const focus =
+    params.lat && params.lng && Number.isFinite(focusLat) && Number.isFinite(focusLng)
+      ? { lat: focusLat, lng: focusLng }
+      : null;
+
+  /**
+   * Logs matching the filters. When opened from a log ("Show on map"), that
+   * log's spot always stays visible even if the filters would hide it.
+   */
+  const visibleSpots = (logs: LogRecord[], customText: Record<number, string>): Spot[] =>
+    groupIntoSpots(
+      logs.filter(
+        (l) =>
+          matchesFilters(l, filters, customText[l.id]) ||
+          (focus != null &&
+            l.latitude != null &&
+            l.longitude != null &&
+            distanceKm(focus.lat, focus.lng, l.latitude, l.longitude) <= SPOT_RADIUS_KM),
+      ),
+    );
 
   useFocusEffect(
     useCallback(() => {
-      void listLogs(db).then((logs) => {
-        const grouped = groupIntoSpots(logs);
-        setSpots(grouped);
-        // Pick the camera once; later reloads must not yank the map around.
+      void (async () => {
+        const logs = await listLogs(db);
+        const customText = await listCustomSearchText(db);
+        setData({ logs, customText });
+        // Pick the camera once; later reloads and filter changes must not yank the map around.
         if (cameraChosen.current) return;
         cameraChosen.current = true;
-        const lat = Number(params.lat);
-        const lng = Number(params.lng);
-        if (params.lat && params.lng && Number.isFinite(lat) && Number.isFinite(lng)) {
-          setSelectedId(nearestSpot(grouped, lat, lng, 0.01)?.id ?? null);
-          setInitialCamera({ coordinates: { latitude: lat, longitude: lng }, zoom: FOCUS_ZOOM });
+        if (focus) {
+          setSelectedPoint(focus);
+          setInitialCamera({
+            coordinates: { latitude: focus.lat, longitude: focus.lng },
+            zoom: FOCUS_ZOOM,
+          });
         } else {
-          setInitialCamera(cameraForSpots(grouped));
+          setInitialCamera(cameraForSpots(visibleSpots(logs, customText)));
         }
-      });
-    }, [db, params.lat, params.lng]),
+      })();
+      // visibleSpots/focus derive from filters and params; the camera is only chosen once.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [db]),
   );
 
-  const selected = spots?.find((s) => s.id === selectedId) ?? null;
+  const spots = data ? visibleSpots(data.logs, data.customText) : null;
+  const totalSpots = data ? groupIntoSpots(data.logs).length : 0;
+  const filtering = isFiltering(filters);
+  const filterCount = activeFilters(filters).length + (filters.query.trim() ? 1 : 0);
+  const selected =
+    spots && selectedPoint
+      ? nearestSpot(spots, selectedPoint.lat, selectedPoint.lng, SELECT_TOLERANCE_DEG)
+      : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <HeaderButton
+              title={filterCount > 0 ? `Filters · ${filterCount}` : 'Filters'}
+              onPress={() => router.push('/filters')}
+            />
+          ),
+        }}
+      />
+
       {spots && initialCamera && (
         <SpotsMap
           spots={spots}
           initialCamera={initialCamera}
-          onSelectSpot={(s) => setSelectedId(s?.id ?? null)}
+          onSelectSpot={(s) => setSelectedPoint(s ? { lat: s.lat, lng: s.lng } : null)}
         />
       )}
 
-      {spots && spots.length === 0 && (
+      {data && totalSpots === 0 ? (
         <View style={[styles.banner, { backgroundColor: c.surface, borderColor: c.border }]}>
           <Text style={{ color: c.text, fontSize: 15 }}>
             No spots yet. Logs with a location will show up here.
           </Text>
         </View>
-      )}
+      ) : spots && filtering ? (
+        <View
+          style={[styles.banner, styles.filterBanner, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Text style={{ color: c.text, fontSize: 15, flexShrink: 1 }}>
+            {spots.length === 0
+              ? 'No spots match your filters'
+              : `Showing ${spots.length} of ${totalSpots} ${totalSpots === 1 ? 'spot' : 'spots'}`}
+            {filters.query.trim() ? ` for “${filters.query.trim()}”` : ''}
+          </Text>
+          <HeaderButton title="Clear" onPress={() => setFilters(EMPTY_FILTERS)} />
+        </View>
+      ) : null}
 
       {selected && (
         <View
@@ -75,7 +149,8 @@ export default function SpotsMapScreen() {
                 {selected.name ?? 'Unnamed spot'}
               </Text>
               <Text style={{ color: c.textSecondary, fontSize: 14 }}>
-                {selected.logs.length} {selected.logs.length === 1 ? 'trip' : 'trips'}
+                {selected.logs.length} {filtering ? 'matching ' : ''}
+                {selected.logs.length === 1 ? 'trip' : 'trips'}
                 {selected.totalCatch > 0 ? ` · ${selected.totalCatch} fish` : ''}
               </Text>
               {selected.description ? (
@@ -84,7 +159,7 @@ export default function SpotsMapScreen() {
                 </Text>
               ) : null}
             </View>
-            <Pressable onPress={() => setSelectedId(null)} hitSlop={12} accessibilityLabel="Close">
+            <Pressable onPress={() => setSelectedPoint(null)} hitSlop={12} accessibilityLabel="Close">
               <Text style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>Close</Text>
             </Pressable>
           </View>
@@ -124,6 +199,13 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  filterBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
   },
   sheet: {
     position: 'absolute',
