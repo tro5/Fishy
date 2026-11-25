@@ -18,6 +18,7 @@ export default function RootLayout() {
           <Stack>
             <Stack.Screen name="index" options={{ title: 'Fishing Log' }} />
             <Stack.Screen name="map" options={{ title: 'Spots' }} />
+            <Stack.Screen name="pick-location" options={{ title: 'Pick Location' }} />
             <Stack.Screen name="log/new" options={{ title: 'New Log' }} />
             <Stack.Screen name="log/[id]/index" options={{ title: 'Log' }} />
             <Stack.Screen name="log/[id]/edit" options={{ title: 'Edit Log' }} />

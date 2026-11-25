@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { listCustomFields } from '@/db/customFields';
@@ -14,6 +14,7 @@ import {
   type WaterType,
 } from '@/db/types';
 import { formatCoords, formatDateTime } from '@/lib/format';
+import { takePickedLocation } from '@/lib/pickedLocation';
 import { fetchConditions } from '@/services/conditions';
 import { getCurrentPlace } from '@/services/location';
 import { useColors } from '@/theme';
@@ -82,20 +83,19 @@ export function LogForm({
 
   const set = (patch: Partial<LogDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
-  // Reload on focus so edits made in Settings (custom fields, gear) show up on return.
-  useFocusEffect(
-    useCallback(() => {
-      void (async () => {
-        const all = await listCustomFields(db, { includeArchived: true });
-        // Show archived fields only if this log already has a value for them.
-        setFields(all.filter((f) => !f.archived || initialCustom[f.id] != null));
-        const items = await listGear(db);
-        const grouped: Record<GearKind, string[]> = { style: [], bait: [], lure: [], rig: [] };
-        for (const g of items) grouped[g.kind]?.push(g.name);
-        setGear(grouped);
-      })();
-    }, [db, initialCustom]),
-  );
+  // Latest draft for async work that resumes after an await.
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  });
+
+  // Bumped whenever the user sets the location themselves, so a slow automatic
+  // GPS lookup that finishes afterwards doesn't overwrite their choice.
+  const locationVersion = useRef(0);
+  const setLocationManually = (patch: Partial<LogDraft>) => {
+    locationVersion.current += 1;
+    set(patch);
+  };
 
   const runFetch = async (d: LogDraft) => {
     setFetching(true);
@@ -122,26 +122,56 @@ export function LogForm({
     }
   };
 
-  const locate = (base: LogDraft, thenFetch: boolean) => {
+  // On focus: apply a location chosen on the map, and reload settings-driven
+  // lists (custom fields, gear) in case they were edited.
+  useFocusEffect(
+    useCallback(() => {
+      const picked = takePickedLocation();
+      if (picked) {
+        locationVersion.current += 1;
+        const next: LogDraft = {
+          ...draftRef.current,
+          latitude: picked.lat,
+          longitude: picked.lng,
+          location_name: picked.name ?? draftRef.current.location_name,
+        };
+        setDraft(next);
+        void runFetch(next);
+      }
+      void (async () => {
+        const all = await listCustomFields(db, { includeArchived: true });
+        // Show archived fields only if this log already has a value for them.
+        setFields(all.filter((f) => !f.archived || initialCustom[f.id] != null));
+        const items = await listGear(db);
+        const grouped: Record<GearKind, string[]> = { style: [], bait: [], lure: [], rig: [] };
+        for (const g of items) grouped[g.kind]?.push(g.name);
+        setGear(grouped);
+      })();
+      // runFetch is recreated each render; it only uses setters and its argument.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [db, initialCustom]),
+  );
+
+  const locate = (thenFetch: boolean) => {
     setLocating(true);
-    return locateNow(base, thenFetch);
+    locationVersion.current += 1;
+    return locateNow(thenFetch);
   };
 
   /** Caller is responsible for setting `locating` to true first. */
-  const locateNow = async (base: LogDraft, thenFetch: boolean) => {
+  const locateNow = async (thenFetch: boolean) => {
+    const version = locationVersion.current;
     try {
       const place = await getCurrentPlace();
+      if (version !== locationVersion.current) return; // User picked a location meanwhile.
+      const base = draftRef.current;
       const next: LogDraft = {
         ...base,
         latitude: place.lat,
         longitude: place.lng,
         location_name: base.location_name || place.name,
       };
-      set({
-        latitude: next.latitude,
-        longitude: next.longitude,
-        location_name: next.location_name,
-      });
+      setDraft(next);
       if (thenFetch) await runFetch(next);
     } catch (e) {
       setMessages([e instanceof Error ? e.message : String(e)]);
@@ -152,7 +182,7 @@ export function LogForm({
 
   // New logs: grab location and conditions right away (`locating` starts true).
   useEffect(() => {
-    if (isNew) void locateNow(initialDraft, true);
+    if (isNew) void locateNow(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -195,22 +225,45 @@ export function LogForm({
             <NumberField
               label="Latitude"
               value={draft.latitude}
-              onChange={(v) => set({ latitude: v })}
+              onChange={(v) => setLocationManually({ latitude: v })}
               allowNegative
             />
             <NumberField
               label="Longitude"
               value={draft.longitude}
-              onChange={(v) => set({ longitude: v })}
+              onChange={(v) => setLocationManually({ longitude: v })}
               allowNegative
             />
           </View>
-          <Button
-            variant="secondary"
-            title={draft.latitude == null ? 'Use my current location' : 'Update to my current location'}
-            loading={locating}
-            onPress={() => locate(draft, false)}
-          />
+          <View style={styles.row}>
+            <View style={styles.flexButton}>
+              <Button
+                variant="secondary"
+                title="Pick on map"
+                onPress={() =>
+                  router.push({
+                    pathname: '/pick-location',
+                    params:
+                      draft.latitude != null && draft.longitude != null
+                        ? {
+                            lat: String(draft.latitude),
+                            lng: String(draft.longitude),
+                            name: draft.location_name ?? '',
+                          }
+                        : {},
+                  })
+                }
+              />
+            </View>
+            <View style={styles.flexButton}>
+              <Button
+                variant="secondary"
+                title="Current location"
+                loading={locating}
+                onPress={() => locate(false)}
+              />
+            </View>
+          </View>
           <View style={{ gap: 6 }}>
             <Body muted>Water</Body>
             <Segmented
@@ -385,4 +438,5 @@ export function LogForm({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flexButton: { flexGrow: 1, flexBasis: 0, minWidth: 140 },
 });

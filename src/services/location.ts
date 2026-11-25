@@ -18,7 +18,7 @@ export async function getCurrentPlace(): Promise<CurrentPlace> {
 }
 
 /** Best-effort reverse geocode. Not available on web. */
-async function placeName(lat: number, lng: number): Promise<string | null> {
+export async function placeName(lat: number, lng: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   try {
     const [a] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
