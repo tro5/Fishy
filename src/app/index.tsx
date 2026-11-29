@@ -60,7 +60,7 @@ export default function LogListScreen() {
           headerRight: () => (
             <View style={styles.headerButtons}>
               <HeaderButton title="Map" onPress={() => router.push('/map')} />
-              <HeaderButton title="New" onPress={newLog} />
+              <HeaderButton title="Stats" onPress={() => router.push('/stats')} />
             </View>
           ),
         }}
