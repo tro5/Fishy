@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 const DEFAULT_GEAR: Record<string, string[]> = {
   style: [
@@ -146,6 +146,23 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
   if (version < 2) {
     // Free-text directions within a spot, e.g. "east of the rock".
     await db.execAsync('ALTER TABLE logs ADD COLUMN location_description TEXT;');
+  }
+
+  if (version < 3) {
+    // Photo files live in the app's documents folder; only the file name is stored,
+    // because the folder's absolute path can change between app updates on iOS.
+    await db.execAsync(`
+      CREATE TABLE log_photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        log_id INTEGER NOT NULL REFERENCES logs (id) ON DELETE CASCADE,
+        file_name TEXT NOT NULL,
+        width INTEGER,
+        height INTEGER,
+        taken_at TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX log_photos_log ON log_photos (log_id, sort_order);
+    `);
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

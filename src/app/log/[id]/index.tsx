@@ -5,11 +5,13 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ConditionsView } from '@/components/ConditionsView';
 import { formatCustomValue } from '@/components/CustomFieldInput';
+import { PhotoGallery } from '@/components/Photos';
 import { Body, Button, HeaderButton, InfoRow, Screen, Section } from '@/components/ui';
 import { useSettings } from '@/context/settings';
 import { listCustomFields } from '@/db/customFields';
 import { getCustomValues, getLog } from '@/db/logs';
-import type { CustomFieldDef, CustomValues, LogRecord } from '@/db/types';
+import { listPhotos } from '@/db/photos';
+import type { CustomFieldDef, CustomValues, LogPhoto, LogRecord } from '@/db/types';
 import { timeOfDay } from '@/lib/astro';
 import { formatCoords, formatDateTime } from '@/lib/format';
 import { EMPTY, formatQuantity } from '@/lib/units';
@@ -26,6 +28,7 @@ export default function LogDetailScreen() {
   const [log, setLog] = useState<LogRecord | null | undefined>(undefined);
   const [custom, setCustom] = useState<CustomValues>({});
   const [fields, setFields] = useState<CustomFieldDef[]>([]);
+  const [photos, setPhotos] = useState<LogPhoto[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -34,6 +37,7 @@ export default function LogDetailScreen() {
         setLog(await getLog(db, logId));
         setCustom(await getCustomValues(db, logId));
         setFields(await listCustomFields(db, { includeArchived: true }));
+        setPhotos(await listPhotos(db, logId));
       })();
     }, [db, id]),
   );
@@ -91,6 +95,13 @@ export default function LogDetailScreen() {
             </Text>
           ) : null}
         </View>
+
+        <PhotoGallery
+          photos={photos}
+          onOpen={(index) =>
+            router.push({ pathname: '/log/[id]/photos', params: { id, index: String(index) } })
+          }
+        />
 
         <Section title="Water">
           <InfoRow label="Type" value={log.water_type ? WATER_LABEL[log.water_type] : EMPTY} />

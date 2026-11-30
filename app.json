@@ -40,7 +40,15 @@
           "locationWhenInUsePermission": "Fishy uses your location to tag each log and look up the weather, tides and ocean conditions for that spot."
         }
       ],
-      "expo-maps"
+      "expo-maps",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Fishy lets you attach photos from your library to your fishing logs.",
+          "cameraPermission": "Fishy lets you take photos of your catch and attach them to your fishing logs.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

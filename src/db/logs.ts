@@ -1,7 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { saveGearNames } from './gear';
-import { LOG_DRAFT_FIELDS, type CustomValues, type LogDraft, type LogRecord } from './types';
+import { writePhotos } from './photos';
+import {
+  LOG_DRAFT_FIELDS,
+  type CustomValues,
+  type LogDraft,
+  type LogRecord,
+  type PhotoDraft,
+} from './types';
 
 export function listLogs(db: SQLiteDatabase): Promise<LogRecord[]> {
   return db.getAllAsync<LogRecord>('SELECT * FROM logs ORDER BY fished_at DESC');
@@ -47,6 +54,7 @@ export async function createLog(
   db: SQLiteDatabase,
   draft: LogDraft,
   custom: CustomValues,
+  photos: PhotoDraft[],
 ): Promise<number> {
   const now = new Date().toISOString();
   const cols = LOG_DRAFT_FIELDS.join(', ');
@@ -59,6 +67,7 @@ export async function createLog(
     );
     id = result.lastInsertRowId;
     await writeCustomValues(db, id, custom);
+    await writePhotos(db, id, photos);
     await saveGearNames(db, draft);
   });
   return id;
@@ -69,6 +78,7 @@ export async function updateLog(
   id: number,
   draft: LogDraft,
   custom: CustomValues,
+  photos: PhotoDraft[],
 ): Promise<void> {
   const assignments = LOG_DRAFT_FIELDS.map((k) => `${k} = ?`).join(', ');
   await db.withTransactionAsync(async () => {
@@ -78,6 +88,7 @@ export async function updateLog(
       id,
     ]);
     await writeCustomValues(db, id, custom);
+    await writePhotos(db, id, photos);
     await saveGearNames(db, draft);
   });
 }

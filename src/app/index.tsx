@@ -4,20 +4,26 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PhotoThumb } from '@/components/Photos';
 import { Button, Chip, HeaderButton, TextField } from '@/components/ui';
 import { useFilters } from '@/context/filters';
 import { useSettings } from '@/context/settings';
 import { listCustomSearchText, listLogs } from '@/db/logs';
+import { listCoverPhotos } from '@/db/photos';
 import type { LogRecord } from '@/db/types';
 import { moonEmoji } from '@/lib/astro';
 import { compass, formatDate, formatTime } from '@/lib/format';
 import { activeFilters, applyFilters, EMPTY_FILTERS, isFiltering, logTimeOfDay } from '@/lib/logFilter';
 import { formatQuantity, type UnitSystem } from '@/lib/units';
+import { cleanUpOrphanPhotos } from '@/services/photos';
 import { nameUnnamedLogs } from '@/services/spotNames';
 import { radius, spacing, useColors } from '@/theme';
 
-/** Names logs saved before spot names were required; once per app launch. */
-let backfillStarted = false;
+/** Once per app launch: name logs saved before spot names were required, and delete
+ * photo files left behind by log forms that were never saved. */
+let launchTasksStarted = false;
+
+const COVER_SIZE = 64;
 
 export default function LogListScreen() {
   const db = useSQLiteContext();
@@ -28,17 +34,20 @@ export default function LogListScreen() {
   const { filters, setFilters } = useFilters();
   const [logs, setLogs] = useState<LogRecord[] | null>(null);
   const [customText, setCustomText] = useState<Record<number, string>>({});
+  const [covers, setCovers] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     setLogs(await listLogs(db));
     setCustomText(await listCustomSearchText(db));
+    setCovers(await listCoverPhotos(db));
   }, [db]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
-      if (!backfillStarted) {
-        backfillStarted = true;
+      if (!launchTasksStarted) {
+        launchTasksStarted = true;
+        void cleanUpOrphanPhotos(db);
         void nameUnnamedLogs(db).then((named) => {
           if (named > 0) void load();
         });
@@ -121,6 +130,7 @@ export default function LogListScreen() {
           <LogRow
             log={item}
             units={units}
+            cover={covers[item.id]}
             onPress={() => router.push({ pathname: '/log/[id]', params: { id: String(item.id) } })}
           />
         )}
@@ -165,7 +175,17 @@ export default function LogListScreen() {
   );
 }
 
-function LogRow({ log, units, onPress }: { log: LogRecord; units: UnitSystem; onPress: () => void }) {
+function LogRow({
+  log,
+  units,
+  cover,
+  onPress,
+}: {
+  log: LogRecord;
+  units: UnitSystem;
+  cover: string | undefined;
+  onPress: () => void;
+}) {
   const c = useColors();
   const title = log.species
     ? `${log.catch_count != null ? `${log.catch_count} × ` : ''}${log.species}`
@@ -191,26 +211,29 @@ function LogRow({ log, units, onPress }: { log: LogRecord; units: UnitSystem; on
         styles.row,
         { backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.85 : 1 },
       ]}>
-      <View style={styles.rowTop}>
-        <Text style={[styles.rowTitle, { color: c.text }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <Text style={[styles.rowWhen, { color: c.textSecondary }]}>{when}</Text>
-      </View>
-      <Text style={[styles.rowSub, { color: c.textSecondary }]} numberOfLines={1}>
-        {formatDate(log.fished_at)} · {formatTime(log.fished_at)}
-        {log.location_name ? ` · ${log.location_name}` : ''}
-      </Text>
-      {facts.length > 0 && (
-        <Text style={[styles.rowFacts, { color: c.text }]} numberOfLines={1}>
-          {facts.join('  ·  ')}
-        </Text>
-      )}
-      {tackle ? (
+      <View style={styles.rowBody}>
+        <View style={styles.rowTop}>
+          <Text style={[styles.rowTitle, { color: c.text }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[styles.rowWhen, { color: c.textSecondary }]}>{when}</Text>
+        </View>
         <Text style={[styles.rowSub, { color: c.textSecondary }]} numberOfLines={1}>
-          {tackle}
+          {formatDate(log.fished_at)} · {formatTime(log.fished_at)}
+          {log.location_name ? ` · ${log.location_name}` : ''}
         </Text>
-      ) : null}
+        {facts.length > 0 && (
+          <Text style={[styles.rowFacts, { color: c.text }]} numberOfLines={1}>
+            {facts.join('  ·  ')}
+          </Text>
+        )}
+        {tackle ? (
+          <Text style={[styles.rowSub, { color: c.textSecondary }]} numberOfLines={1}>
+            {tackle}
+          </Text>
+        ) : null}
+      </View>
+      {cover ? <PhotoThumb fileName={cover} size={COVER_SIZE} /> : null}
     </Pressable>
   );
 }
@@ -233,8 +256,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.lg,
-    gap: 4,
+    gap: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
+  rowBody: { flex: 1, gap: 4 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
   rowTitle: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
   rowWhen: { fontSize: 13, fontWeight: '500' },

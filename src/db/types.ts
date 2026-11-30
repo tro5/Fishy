@@ -136,3 +136,21 @@ export interface CustomFieldDef {
 
 /** Custom values keyed by field id. Values are stored as text. */
 export type CustomValues = Record<number, string | null>;
+
+// ---------- Photos ----------
+
+/** A photo attached to a log, as edited in the form (not yet saved). */
+export interface PhotoDraft {
+  /** File name inside the app's photo folder (see services/photos). */
+  file_name: string;
+  width: number | null;
+  height: number | null;
+  /** When the photo was taken, from EXIF, as an ISO string. */
+  taken_at: string | null;
+}
+
+export interface LogPhoto extends PhotoDraft {
+  id: number;
+  log_id: number;
+  sort_order: number;
+}

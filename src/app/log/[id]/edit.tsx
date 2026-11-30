@@ -6,8 +6,12 @@ import { Alert, View } from 'react-native';
 import { LogForm } from '@/components/LogForm';
 import { Button, Section } from '@/components/ui';
 import { deleteLog, draftFromRecord, getCustomValues, getLog, updateLog } from '@/db/logs';
-import type { CustomValues, LogDraft } from '@/db/types';
+import { listPhotos } from '@/db/photos';
+import type { CustomValues, LogDraft, PhotoDraft } from '@/db/types';
+import { deletePhotoFiles } from '@/services/photos';
 import { useColors } from '@/theme';
+
+type Loaded = { draft: LogDraft; custom: CustomValues; photos: PhotoDraft[] };
 
 export default function EditLogScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -15,26 +19,32 @@ export default function EditLogScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const c = useColors();
-  const [loaded, setLoaded] = useState<{ draft: LogDraft; custom: CustomValues } | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
     void (async () => {
       const record = await getLog(db, logId);
       if (!record) return;
-      setLoaded({ draft: draftFromRecord(record), custom: await getCustomValues(db, logId) });
+      setLoaded({
+        draft: draftFromRecord(record),
+        custom: await getCustomValues(db, logId),
+        photos: await listPhotos(db, logId),
+      });
     })();
   }, [db, logId]);
 
   if (!loaded) return <View style={{ flex: 1, backgroundColor: c.background }} />;
 
   const confirmDelete = () =>
-    Alert.alert('Delete this log?', 'This cannot be undone.', [
+    Alert.alert('Delete this log?', 'Its photos will be deleted too. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          const photos = await listPhotos(db, logId);
           await deleteLog(db, logId);
+          deletePhotoFiles(photos.map((p) => p.file_name));
           router.dismissTo('/');
         },
       },
@@ -45,8 +55,12 @@ export default function EditLogScreen() {
       isNew={false}
       initialDraft={loaded.draft}
       initialCustom={loaded.custom}
-      onSubmit={async (draft, custom) => {
-        await updateLog(db, logId, draft, custom);
+      initialPhotos={loaded.photos}
+      onSubmit={async (draft, custom, photos) => {
+        await updateLog(db, logId, draft, custom, photos);
+        // Only delete removed files once the database no longer points at them.
+        const kept = new Set(photos.map((p) => p.file_name));
+        deletePhotoFiles(loaded.photos.map((p) => p.file_name).filter((n) => !kept.has(n)));
         router.back();
       }}
       footer={

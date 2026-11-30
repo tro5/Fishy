@@ -4,9 +4,10 @@ import { useState } from 'react';
 
 import { LogForm } from '@/components/LogForm';
 import { createLog } from '@/db/logs';
-import { emptyDraft, type CustomValues } from '@/db/types';
+import { emptyDraft, type CustomValues, type PhotoDraft } from '@/db/types';
 
 const NO_CUSTOM_VALUES: CustomValues = {};
+const NO_PHOTOS: PhotoDraft[] = [];
 
 export default function NewLogScreen() {
   const db = useSQLiteContext();
@@ -18,8 +19,9 @@ export default function NewLogScreen() {
       isNew
       initialDraft={initial}
       initialCustom={NO_CUSTOM_VALUES}
-      onSubmit={async (draft, custom) => {
-        const id = await createLog(db, draft, custom);
+      initialPhotos={NO_PHOTOS}
+      onSubmit={async (draft, custom, photos) => {
+        const id = await createLog(db, draft, custom, photos);
         router.replace({ pathname: '/log/[id]', params: { id: String(id) } });
       }}
     />

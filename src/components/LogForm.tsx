@@ -11,6 +11,7 @@ import {
   type CustomValues,
   type GearKind,
   type LogDraft,
+  type PhotoDraft,
   type WaterType,
 } from '@/db/types';
 import { formatCoords, formatDateTime } from '@/lib/format';
@@ -25,6 +26,7 @@ import { CustomFieldInput } from './CustomFieldInput';
 import { DateTimeField } from './DateTimeField';
 import { GearField } from './GearField';
 import { NumberField } from './NumberField';
+import { PhotoField } from './Photos';
 import {
   Body,
   Button,
@@ -57,14 +59,16 @@ function conditionsKey(d: LogDraft): string {
 export function LogForm({
   initialDraft,
   initialCustom,
+  initialPhotos,
   isNew,
   onSubmit,
   footer,
 }: {
   initialDraft: LogDraft;
   initialCustom: CustomValues;
+  initialPhotos: PhotoDraft[];
   isNew: boolean;
-  onSubmit: (draft: LogDraft, custom: CustomValues) => Promise<void>;
+  onSubmit: (draft: LogDraft, custom: CustomValues, photos: PhotoDraft[]) => Promise<void>;
   footer?: ReactNode;
 }) {
   const db = useSQLiteContext();
@@ -72,6 +76,7 @@ export function LogForm({
   const c = useColors();
   const [draft, setDraft] = useState(initialDraft);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
+  const [photos, setPhotos] = useState<PhotoDraft[]>(initialPhotos);
   const [fields, setFields] = useState<CustomFieldDef[]>([]);
   const [gear, setGear] = useState<Record<GearKind, string[]>>({ style: [], bait: [], lure: [], rig: [] });
   const [locating, setLocating] = useState(isNew);
@@ -215,7 +220,7 @@ export function LogForm({
         location_description: draft.location_description?.trim() || null,
       };
       setDraft(finalDraft);
-      await onSubmit(finalDraft, custom);
+      await onSubmit(finalDraft, custom, photos);
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -419,6 +424,10 @@ export function LogForm({
               onChange={(v) => set({ catch_count: v })}
             />
           </View>
+        </Section>
+
+        <Section title="Photos">
+          <PhotoField photos={photos} onChange={setPhotos} />
         </Section>
 
         <Section title="Tackle">

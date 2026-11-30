@@ -26,6 +26,10 @@ export default function RootLayout() {
               <Stack.Screen name="log/new" options={{ title: 'New Log' }} />
               <Stack.Screen name="log/[id]/index" options={{ title: 'Log' }} />
               <Stack.Screen name="log/[id]/edit" options={{ title: 'Edit Log' }} />
+              <Stack.Screen
+                name="log/[id]/photos"
+                options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+              />
               <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/gear" options={{ title: 'Gear Lists' }} />
               <Stack.Screen name="settings/fields" options={{ title: 'Custom Fields' }} />
